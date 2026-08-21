@@ -1,12 +1,13 @@
 services:
   - type: web
-    name: voxrag-backend
+    name: voxrag
     runtime: python
-    region: singapore  # closest to India
+    region: singapore
     plan: free
-    rootDir: backend
-    buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    rootDir: .
+    buildCommand: |
+      cd frontend && npm install && npm run build && cd ../backend && pip install -r requirements.txt
+    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
     envVars:
       - key: LLM_PROVIDER
@@ -14,9 +15,9 @@ services:
       - key: LLM_MODEL
         value: models/gemini-flash-latest
       - key: LLM_API_KEY
-        sync: false   # set this in Render dashboard
+        sync: false
       - key: SARVAM_API_KEY
-        sync: false   # set this in Render dashboard
+        sync: false
       - key: SARVAM_LANGUAGE
         value: en-IN
       - key: SARVAM_MODEL
@@ -40,4 +41,4 @@ services:
       - key: USE_FALLBACK_DATASET
         value: "true"
       - key: CORS_ORIGINS
-        sync: false   # set to your Vercel frontend URL in dashboard
+        value: "*"

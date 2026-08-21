@@ -3,15 +3,20 @@ VoxRAG — FastAPI Application Entry Point.
 """
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
 from app.config import CORS_ORIGINS, DEBUG
 from app.rag.vector_store import load_index, is_index_ready
 from app.api.routes_health import router as health_router
 from app.api.routes_query import router as query_router
 from app.api.routes_voice import router as voice_router
 from app.api.routes_analytics import router as analytics_router
+
+# Path to built Vite frontend (../frontend/dist relative to backend/)
+FRONTEND_DIST = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 
 # Configure logging
 logging.basicConfig(
@@ -112,6 +117,10 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 @app.get("/")
 async def root():
+    # Serve frontend if built, otherwise return API info
+    index_file = FRONTEND_DIST / "index.html"
+    if index_file.exists():
+        return FileResponse(str(index_file))
     return {
         "service": "VoxRAG",
         "version": "1.0.0",
@@ -119,3 +128,20 @@ async def root():
         "docs": "/docs",
         "health": "/api/health",
     }
+
+
+# Mount built frontend static files if they exist
+if FRONTEND_DIST.exists():
+    app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="assets")
+    logger.info(f"✅ Serving frontend from {FRONTEND_DIST}")
+
+    # Catch-all: serve index.html for any non-API route (SPA routing)
+    @app.get("/{full_path:path}")
+    async def spa_fallback(full_path: str):
+        # Don't intercept API or docs routes
+        if full_path.startswith(("api/", "docs", "openapi", "redoc")):
+            return JSONResponse(status_code=404, content={"detail": "Not found"})
+        index_file = FRONTEND_DIST / "index.html"
+        if index_file.exists():
+            return FileResponse(str(index_file))
+        return JSONResponse(status_code=404, content={"detail": "Frontend not built"})
