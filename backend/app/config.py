@@ -10,7 +10,8 @@ load_dotenv()
 
 # ── Paths ──────────────────────────────────────────────────────────────
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BASE_DIR.parent / "data"
+# Store data inside backend/ so it works on all platforms (Render, Railway, etc.)
+DATA_DIR = BASE_DIR / "data"
 INDEX_DIR = DATA_DIR / "index"
 PROCESSED_DIR = DATA_DIR / "processed"
 
