@@ -1,0 +1,44 @@
+# ── Python ──────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.egg
+dist/
+build/
+.venv/
+venv/
+env/
+
+# ── Environment ────────────────────────────
+.env
+*.env.local
+
+# ── Data & Index ───────────────────────────
+data/
+*.index
+*.pkl
+*.jsonl
+benchmark_results.json
+benchmark_results.csv
+
+# ── Node ───────────────────────────────────
+node_modules/
+frontend/dist/
+frontend/build/
+
+# ── IDE ────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# ── Logs ───────────────────────────────────
+*.log
+logs/
+
+# ── OS ─────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
