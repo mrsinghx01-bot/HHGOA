@@ -22,50 +22,57 @@ logging.basicConfig(
 logger = logging.getLogger("voxrag")
 
 
+def _build_index_background():
+    """Build the FAISS index in a background thread so the HTTP server starts immediately."""
+    import os
+    try:
+        from app.rag.loader import load_and_process_dataset, load_processed_documents, _generate_fallback_dataset
+        from app.rag.chunker import chunk_documents
+        from app.rag.embeddings import embed_texts
+        from app.rag.vector_store import build_index, load_index as reload_index
+        from app.config import PROCESSED_FILE
+
+        use_fallback = os.getenv("USE_FALLBACK_DATASET", "false").lower() == "true"
+
+        if use_fallback:
+            logger.info("📦 USE_FALLBACK_DATASET=true — using built-in corpus (low-memory mode)")
+            docs = _generate_fallback_dataset(50)
+        elif PROCESSED_FILE.exists():
+            logger.info("📂 Using existing processed documents...")
+            docs = load_processed_documents()
+        else:
+            logger.info("📥 Downloading dataset from HuggingFace...")
+            docs = load_and_process_dataset()
+
+        logger.info(f"📄 Loaded {len(docs)} documents. Chunking...")
+        chunks = chunk_documents(docs)
+
+        logger.info(f"🔢 Embedding {len(chunks)} chunks...")
+        texts = [c.text for c in chunks]
+        embeddings = embed_texts(texts, batch_size=32, show_progress=False)
+
+        logger.info("💾 Building and saving FAISS index...")
+        build_index(chunks, embeddings)
+
+        reload_index()
+        logger.info("✅ FAISS index built and loaded successfully")
+    except Exception as e:
+        logger.error(f"❌ Failed to auto-build index: {e}. Queries will use extractive fallback.")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Startup: load FAISS index (auto-build if missing). Shutdown: cleanup."""
-    import os
+    """Startup: bind port immediately, build index in background thread."""
     logger.info("🚀 VoxRAG starting up...")
     loaded = load_index()
     if loaded:
         logger.info("✅ FAISS index loaded successfully")
     else:
-        logger.warning("⚠️  FAISS index not found. Auto-building index...")
-        try:
-            from app.rag.loader import load_and_process_dataset, load_processed_documents, _generate_fallback_dataset
-            from app.rag.chunker import chunk_documents
-            from app.rag.embeddings import embed_texts
-            from app.rag.vector_store import build_index
-            from app.config import PROCESSED_FILE
-
-            use_fallback = os.getenv("USE_FALLBACK_DATASET", "false").lower() == "true"
-
-            if use_fallback:
-                # Low-memory mode: use built-in 50-doc corpus (no download, ~5MB RAM)
-                logger.info("📦 USE_FALLBACK_DATASET=true — using built-in corpus (low-memory mode)")
-                docs = _generate_fallback_dataset(50)
-            elif PROCESSED_FILE.exists():
-                logger.info("📂 Using existing processed documents...")
-                docs = load_processed_documents()
-            else:
-                logger.info("📥 Downloading dataset from HuggingFace...")
-                docs = load_and_process_dataset()
-
-            logger.info(f"📄 Loaded {len(docs)} documents. Chunking...")
-            chunks = chunk_documents(docs)
-
-            logger.info(f"🔢 Embedding {len(chunks)} chunks...")
-            texts = [c.text for c in chunks]
-            embeddings = embed_texts(texts, batch_size=32, show_progress=False)
-
-            logger.info("💾 Building and saving FAISS index...")
-            build_index(chunks, embeddings)
-
-            load_index()
-            logger.info("✅ FAISS index built and loaded successfully")
-        except Exception as e:
-            logger.error(f"❌ Failed to auto-build index: {e}. Queries will use extractive fallback.")
+        # Launch index build in a daemon thread — server starts instantly
+        import threading
+        logger.warning("⚠️  FAISS index not found. Building in background thread...")
+        t = threading.Thread(target=_build_index_background, daemon=True)
+        t.start()
     yield
     logger.info("VoxRAG shutting down.")
 
