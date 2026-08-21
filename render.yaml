@@ -37,5 +37,7 @@ services:
         value: "true"
       - key: DEBUG
         value: "false"
+      - key: USE_FALLBACK_DATASET
+        value: "true"
       - key: CORS_ORIGINS
         sync: false   # set to your Vercel frontend URL in dashboard

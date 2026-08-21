@@ -25,25 +25,31 @@ logger = logging.getLogger("voxrag")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup: load FAISS index (auto-build if missing). Shutdown: cleanup."""
+    import os
     logger.info("🚀 VoxRAG starting up...")
     loaded = load_index()
     if loaded:
         logger.info("✅ FAISS index loaded successfully")
     else:
-        logger.warning("⚠️  FAISS index not found. Auto-building index from dataset...")
+        logger.warning("⚠️  FAISS index not found. Auto-building index...")
         try:
-            from app.rag.loader import load_and_process_dataset, load_processed_documents
+            from app.rag.loader import load_and_process_dataset, load_processed_documents, _generate_fallback_dataset
             from app.rag.chunker import chunk_documents
             from app.rag.embeddings import embed_texts
             from app.rag.vector_store import build_index
             from app.config import PROCESSED_FILE
 
-            # Load or download dataset
-            if PROCESSED_FILE.exists():
+            use_fallback = os.getenv("USE_FALLBACK_DATASET", "false").lower() == "true"
+
+            if use_fallback:
+                # Low-memory mode: use built-in 50-doc corpus (no download, ~5MB RAM)
+                logger.info("📦 USE_FALLBACK_DATASET=true — using built-in corpus (low-memory mode)")
+                docs = _generate_fallback_dataset(50)
+            elif PROCESSED_FILE.exists():
                 logger.info("📂 Using existing processed documents...")
                 docs = load_processed_documents()
             else:
-                logger.info("📥 Downloading dataset from HuggingFace (this may take a few minutes)...")
+                logger.info("📥 Downloading dataset from HuggingFace...")
                 docs = load_and_process_dataset()
 
             logger.info(f"📄 Loaded {len(docs)} documents. Chunking...")
@@ -51,12 +57,11 @@ async def lifespan(app: FastAPI):
 
             logger.info(f"🔢 Embedding {len(chunks)} chunks...")
             texts = [c.text for c in chunks]
-            embeddings = embed_texts(texts, batch_size=64, show_progress=False)
+            embeddings = embed_texts(texts, batch_size=32, show_progress=False)
 
             logger.info("💾 Building and saving FAISS index...")
             build_index(chunks, embeddings)
 
-            # Reload into memory
             load_index()
             logger.info("✅ FAISS index built and loaded successfully")
         except Exception as e:
