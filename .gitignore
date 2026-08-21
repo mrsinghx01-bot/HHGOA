@@ -14,12 +14,17 @@ env/
 *.env.local
 
 # ── Data & Index ───────────────────────────
-backend/data/
 *.index
 *.pkl
 *.jsonl
 benchmark_results.json
 benchmark_results.csv
+backend/data/*
+!backend/data/index/
+!backend/data/index/faiss.index
+!backend/data/index/chunks_meta.pkl
+!backend/data/processed/
+!backend/data/processed/documents.jsonl
 
 # ── Node ───────────────────────────────────
 node_modules/
